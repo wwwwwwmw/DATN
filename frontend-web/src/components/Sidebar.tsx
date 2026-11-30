@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../contexts/AuthContext'
 import {
   MessageCircle, Calendar, Video, Image, FileText,
-  MapPin, Settings, Building2, CalendarClock, Users
+  MapPin, Settings, Building2, CalendarClock, Users,
+  ScanLine, Clock
 } from 'lucide-react'
 
 export default function Sidebar() {
@@ -11,25 +12,61 @@ export default function Sidebar() {
   const location = useLocation()
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
+  const role = user?.role || 'PATIENT'
 
-  const clinicalLinks = [
-    { to: '/chat', icon: <MessageCircle size={18} />, label: t('nav.chat_ai') },
-    { to: '/booking', icon: <Calendar size={18} />, label: t('nav.smart_booking') },
-    { to: '/telehealth', icon: <Video size={18} />, label: t('nav.telehealth') },
-    { to: '/xray', icon: <Image size={18} />, label: t('nav.xray_analysis') },
-    { to: '/records', icon: <FileText size={18} />, label: t('nav.medical_records') },
-    { to: '/map', icon: <MapPin size={18} />, label: t('nav.clinic_map') },
-  ]
+  let clinicalLinks: { to: string; icon: React.ReactNode; label: string }[] = []
 
-  const systemLinks = isAdmin
-    ? [
-        { to: '/settings', icon: <Users size={18} />, label: 'Quản lý tài khoản' },
-        { to: '/admin/clinics', icon: <Building2 size={18} />, label: 'Quản lý bệnh viện' },
-        { to: '/admin/doctor-schedules', icon: <CalendarClock size={18} />, label: 'Quản lý bác sĩ & Ca trực' },
-      ]
-    : [
-        { to: '/settings', icon: <Settings size={18} />, label: t('nav.settings') },
-      ]
+  if (role === 'PHARMACIST') {
+    clinicalLinks = [
+      { to: '/pharmacy', icon: <ScanLine size={18} />, label: 'Kiểm tra đơn thuốc' },
+    ]
+  } else if (role === 'DOCTOR') {
+    clinicalLinks = [
+      { to: '/telehealth', icon: <Video size={18} />, label: t('nav.telehealth') },
+      { to: '/xray', icon: <Image size={18} />, label: t('nav.xray_analysis') },
+      { to: '/records', icon: <FileText size={18} />, label: t('nav.medical_records') },
+      { to: '/chat', icon: <MessageCircle size={18} />, label: t('nav.chat_ai') },
+      { to: '/map', icon: <MapPin size={18} />, label: t('nav.clinic_map') },
+    ]
+  } else if (role === 'ADMIN') {
+    clinicalLinks = [
+      { to: '/telehealth', icon: <Video size={18} />, label: t('nav.telehealth') },
+      { to: '/xray', icon: <Image size={18} />, label: t('nav.xray_analysis') },
+      { to: '/pharmacy', icon: <ScanLine size={18} />, label: 'Kiểm tra đơn thuốc' },
+      { to: '/booking', icon: <Calendar size={18} />, label: t('nav.smart_booking') },
+      { to: '/records', icon: <FileText size={18} />, label: t('nav.medical_records') },
+      { to: '/chat', icon: <MessageCircle size={18} />, label: t('nav.chat_ai') },
+      { to: '/map', icon: <MapPin size={18} />, label: t('nav.clinic_map') },
+    ]
+  } else {
+    // PATIENT
+    clinicalLinks = [
+      { to: '/booking', icon: <Calendar size={18} />, label: t('nav.smart_booking') },
+      { to: '/chat', icon: <MessageCircle size={18} />, label: t('nav.chat_ai') },
+      { to: '/telehealth', icon: <Video size={18} />, label: t('nav.telehealth') },
+      { to: '/records', icon: <FileText size={18} />, label: t('nav.medical_records') },
+      { to: '/map', icon: <MapPin size={18} />, label: t('nav.clinic_map') },
+    ]
+  }
+
+  let systemLinks: { to: string; icon: React.ReactNode; label: string }[] = []
+
+  if (isAdmin) {
+    systemLinks = [
+      { to: '/settings', icon: <Users size={18} />, label: 'Quản lý tài khoản' },
+      { to: '/admin/clinics', icon: <Building2 size={18} />, label: 'Quản lý bệnh viện' },
+      { to: '/admin/doctor-schedules', icon: <CalendarClock size={18} />, label: 'Quản lý bác sĩ & Ca trực' },
+    ]
+  } else if (role === 'PHARMACIST') {
+    systemLinks = [
+      { to: '/pharmacy/history', icon: <Clock size={18} />, label: 'Lịch sử phát thuốc' },
+      { to: '/settings', icon: <Settings size={18} />, label: t('nav.settings') },
+    ]
+  } else {
+    systemLinks = [
+      { to: '/settings', icon: <Settings size={18} />, label: t('nav.settings') },
+    ]
+  }
 
   const isActive = (path: string) => location.pathname === path || (path !== '/' && location.pathname.startsWith(path))
 

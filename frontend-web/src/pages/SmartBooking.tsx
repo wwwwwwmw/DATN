@@ -152,8 +152,19 @@ export default function SmartBooking() {
     }
   }, [searchParams])
 
-  // Tọa độ bệnh nhân (mặc định trung tâm Quận 1, TP.HCM: 10.7769, 106.7009)
-  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number }>({ lat: 10.7769, lng: 106.7009 })
+  // Tọa độ người dùng qua GPS (tự động nhận từ đăng nhập hoặc yêu cầu trực tiếp)
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(() => {
+    const storedLat = localStorage.getItem('user_lat')
+    const storedLng = localStorage.getItem('user_lng')
+    const hasGps = localStorage.getItem('user_has_gps') === 'true'
+    if (hasGps && storedLat && storedLng) {
+      return { lat: Number(storedLat), lng: Number(storedLng) }
+    }
+    return null
+  })
+  const [hasGpsLocation, setHasGpsLocation] = useState<boolean>(() => {
+    return localStorage.getItem('user_has_gps') === 'true'
+  })
 
   // AI symptom analyzer state
   const [isAiAnalyzing, setIsAiAnalyzing] = useState(false)
@@ -174,20 +185,28 @@ export default function SmartBooking() {
   const [slotInModal, setSlotInModal] = useState<any | null>(null)
   const [selectedBookingDate, setSelectedBookingDate] = useState<string>('')
 
-  // Lấy vị trí thực tế của người dùng qua trình duyệt nếu được cấp quyền
+  // Tự động yêu cầu vị trí GPS qua trình duyệt nếu chưa được cấp quyền
   useEffect(() => {
-    if (navigator.geolocation) {
+    if (!hasGpsLocation && typeof window !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         pos => {
-          setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+          setUserLocation(loc)
+          setHasGpsLocation(true)
+          localStorage.setItem('user_lat', String(loc.lat))
+          localStorage.setItem('user_lng', String(loc.lng))
+          localStorage.setItem('user_has_gps', 'true')
         },
         () => {
-          // Giữ vị trí TP.HCM mặc định
+          // Người dùng từ chối cấp quyền -> bỏ qua yếu tố khoảng cách, tính toán bình thường
+          setHasGpsLocation(false)
+          setUserLocation(null)
+          localStorage.setItem('user_has_gps', 'false')
         },
-        { timeout: 5000 }
+        { timeout: 6000, enableHighAccuracy: false }
       )
     }
-  }, [])
+  }, [hasGpsLocation])
 
   // Tích hợp Chatbot AI đọc triệu chứng và tự động lọc khoa khám phù hợp
   useEffect(() => {
@@ -337,13 +356,18 @@ export default function SmartBooking() {
     loadBookingData(true)
   }, 4000)
 
-  // Tính khoảng cách của từng bác sĩ đối với người dùng
+  // Tính khoảng cách nếu người dùng cấp quyền GPS, ngược lại bỏ qua khoảng cách
   const doctorsWithDistance = doctors.map(doc => {
     const clinicName = doc.clinic_name || ''
     const clinicCoord = (doc.clinic_latitude && doc.clinic_longitude)
       ? { lat: Number(doc.clinic_latitude), lng: Number(doc.clinic_longitude) }
       : (CLINIC_COORDINATES[clinicName] || { lat: 10.7732, lng: 106.6983 })
-    const dist = calculateDistance(userLocation.lat, userLocation.lng, clinicCoord.lat, clinicCoord.lng)
+    
+    let dist: number | null = null
+    if (hasGpsLocation && userLocation) {
+      dist = calculateDistance(userLocation.lat, userLocation.lng, clinicCoord.lat, clinicCoord.lng)
+    }
+
     return {
       ...doc,
       distanceKm: dist,
@@ -399,7 +423,14 @@ export default function SmartBooking() {
     }
 
     return true
-  }).sort((a, b) => a.distanceKm - b.distanceKm) // Bác sĩ gần nhất xếp lên trước
+  }).sort((a, b) => {
+    // Nếu có GPS và tính được khoảng cách: bác sĩ gần nhất xếp lên trước
+    if (hasGpsLocation && a.distanceKm !== null && b.distanceKm !== null) {
+      return a.distanceKm - b.distanceKm
+    }
+    // Nếu không có GPS: bỏ qua khoảng cách, sắp xếp theo kinh nghiệm bác sĩ (thâm niên cao lên trước)
+    return (b.experience_years || 0) - (a.experience_years || 0)
+  })
 
   const openBookingModal = (doc: any) => {
     setBookingDocForModal(doc)
@@ -736,9 +767,15 @@ export default function SmartBooking() {
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontWeight: 'var(--font-semibold)', fontSize: 'var(--text-base)' }}>{fullName}</span>
-                          <span className="badge badge-primary" style={{ fontSize: '11px' }}>
-                            📍 Cách bạn: {doc.distanceKm} km
-                          </span>
+                          {doc.distanceKm !== null ? (
+                            <span className="badge badge-primary" style={{ fontSize: '11px' }}>
+                              📍 Cách bạn: {doc.distanceKm} km
+                            </span>
+                          ) : (
+                            <span className="badge badge-secondary" style={{ fontSize: '11px', background: '#f1f5f9', color: '#475569' }}>
+                              🏥 {doc.clinic_name || 'Bệnh viện MedTech'}
+                            </span>
+                          )}
                         </div>
                         <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-primary)', fontWeight: 600, marginTop: 2 }}>
                           {doc.specialization}
@@ -864,9 +901,11 @@ export default function SmartBooking() {
                     📍 {bookingDocForModal.clinic_address || 'TP. Hồ Chí Minh'}
                   </div>
                 </div>
-                <span className="badge badge-primary">
-                  📍 Cách bạn: {bookingDocForModal.distanceKm} km
-                </span>
+                {bookingDocForModal.distanceKm !== null && (
+                  <span className="badge badge-primary">
+                    📍 Cách bạn: {bookingDocForModal.distanceKm} km
+                  </span>
+                )}
               </div>
 
               {/* Tách 2 mục: Người đặt lịch và Bệnh nhân */}

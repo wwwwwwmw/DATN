@@ -1,4 +1,4 @@
-﻿import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { authAPI } from '../services/api'
 
@@ -47,6 +47,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('access_token', tokens.access)
     localStorage.setItem('refresh_token', tokens.refresh)
     setUser(userData)
+
+    // Tự động yêu cầu quyền vị trí GPS một lần khi đăng nhập
+    if (typeof window !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          localStorage.setItem('user_lat', String(pos.coords.latitude))
+          localStorage.setItem('user_lng', String(pos.coords.longitude))
+          localStorage.setItem('user_has_gps', 'true')
+        },
+        () => {
+          localStorage.setItem('user_has_gps', 'false')
+        },
+        { timeout: 6000, enableHighAccuracy: false }
+      )
+    }
   }
 
   const register = async (data: any) => {

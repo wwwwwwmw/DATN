@@ -106,3 +106,6 @@ Desktop.ini
 # ─── Logs ────────────────────────────
 *.log
 logs/
+
+# ─── Thư mục Báo cáo Đồ án nộp bài (Ignore để không đẩy file nặng Word/PPTX/Video lên Git) ───
+BAOCAO/

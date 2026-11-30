@@ -24,6 +24,7 @@ class MedicalRecordSerializer(serializers.ModelSerializer):
     appointment_date = serializers.SerializerMethodField()
     appointment_time = serializers.SerializerMethodField()
     appointment_status = serializers.CharField(source='appointment.status', read_only=True, default='COMPLETED')
+    dispensed_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = MedicalRecord
@@ -34,12 +35,19 @@ class MedicalRecordSerializer(serializers.ModelSerializer):
             'patient_history', 'doctor', 'doctor_name', 'doctor_specialization',
             'clinic_name', 'appointment', 'appointment_date', 'appointment_time',
             'appointment_status', 'diagnosis', 'symptoms', 'prescription',
+            'prescription_code', 'prescription_status', 'hmac_signature',
+            'dispensed_at', 'dispensed_by', 'dispensed_by_name', 'pharmacist_notes',
             'notes', 'follow_up_date', 'created_at'
         ]
         read_only_fields = ['id', 'created_at']
         extra_kwargs = {
             'doctor': {'required': False},
         }
+
+    def get_dispensed_by_name(self, obj):
+        if obj.dispensed_by:
+            return obj.dispensed_by.get_full_name() or obj.dispensed_by.username
+        return ''
 
     def get_patient_name(self, obj):
         return obj.patient.get_full_name() or obj.patient.username

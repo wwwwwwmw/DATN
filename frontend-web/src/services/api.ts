@@ -98,6 +98,20 @@ export const medicalRecordAPI = {
   create: (data: any) => api.post('/api/medical-records/', data),
   update: (id: number, data: any) => api.patch(`/api/medical-records/${id}/`, data),
   checkInteractions: (prescription: string) => api.post('/api/medical-records/check-interactions/', { prescription }),
+  
+  // Dược sĩ (Pharmacist) APIs
+  pharmacyPrescriptions: (params?: { status?: string; search?: string }) =>
+    api.get('/api/medical-records/pharmacy/prescriptions/', { params }),
+  verifyHMAC: (data: {
+    record_id?: number
+    prescription_code?: string
+    signature?: string
+    prescription?: string
+    patient_id?: number
+    doctor_id?: number
+  }) => api.post('/api/medical-records/pharmacy/verify-hmac/', data),
+  dispensePrescription: (id: number, data?: { pharmacist_notes?: string }) =>
+    api.post(`/api/medical-records/pharmacy/prescriptions/${id}/dispense/`, data || {}),
 }
 
 // Clinics

@@ -8,7 +8,7 @@ import InfoTooltip from '../components/InfoTooltip'
 import {
   FileText, Shield, Download,
   Printer, Activity, RefreshCw, Users,
-  AlertTriangle
+  AlertTriangle, QrCode, CheckCircle2, Clock
 } from 'lucide-react'
 import { parseMedications, generatePrescriptionHtml } from '../utils/prescriptionTemplate'
 
@@ -332,16 +332,95 @@ export default function MedicalRecords() {
 
             {/* Medications Table */}
             <div className="card">
-              <div className="card-header">
+              <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <h3 className="card-title" style={{ margin: 0 }}>{t('records.rx_title')}</h3>
                   <InfoTooltip
                     title="Đơn thuốc của bạn"
-                    content="Uống thuốc đúng liều lượng, số lần và hướng dẫn của bác sĩ. Không tự ý ngưng thuốc hoặc đổi thuốc khi chưa hỏi ý kiến chuyên môn."
+                    content="Uống thuốc đúng liều lượng, số lần và hướng dẫn của bác sĩ. Bạn có thể xuất trình mã QR này tại Quầy Dược Bệnh viện để nhận thuốc nhanh."
                   />
                 </div>
-                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>{t('records.rx_note')}</span>
+                {activeRecord?.prescription_code && (
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '3px 10px',
+                    borderRadius: 20,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: activeRecord.prescription_status === 'DISPENSED' ? '#ecfdf5' : '#fffbeb',
+                    color: activeRecord.prescription_status === 'DISPENSED' ? '#059669' : '#d97706',
+                    border: `1px solid ${activeRecord.prescription_status === 'DISPENSED' ? '#a7f3d0' : '#fde68a'}`
+                  }}>
+                    {activeRecord.prescription_status === 'DISPENSED' ? (
+                      <><CheckCircle2 size={13} /> ĐÃ CẤP PHÁT THUỐC</>
+                    ) : (
+                      <><Clock size={13} /> CHỜ CẤP PHÁT TẠI QUẦY DƯỢC</>
+                    )}
+                  </span>
+                )}
               </div>
+
+              {/* QR Code Banner cho Người bệnh nhận thuốc tại Quầy */}
+              {activeRecord && (
+                <div style={{
+                  padding: '14px 18px',
+                  background: 'linear-gradient(to right, #f8fafc, #f0fdf4)',
+                  borderBottom: '1px solid var(--color-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 16
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <div style={{
+                      background: '#fff',
+                      padding: 6,
+                      borderRadius: 10,
+                      border: '1px solid #cbd5e1',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}>
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(activeRecord.prescription_code || `MĐT-${activeRecord.id || 'NEW'}-20261127`)}`}
+                        alt="QR Nhận thuốc"
+                        style={{ width: 85, height: 85, display: 'block' }}
+                      />
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                        <QrCode size={15} color="#0284c7" />
+                        <span style={{ fontSize: 11, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase' }}>
+                          Mã Đơn Thuốc Điện Tử (Quét nhận thuốc)
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', letterSpacing: 0.3 }}>
+                        {activeRecord.prescription_code || `MĐT-${activeRecord.id}-20261127`}
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                        Xuất trình mã QR này tại Quầy Dược Bệnh viện để Dược sĩ đối soát chữ ký số và phát thuốc.
+                      </div>
+                    </div>
+                  </div>
+
+                  {activeRecord.dispensed_at && (
+                    <div style={{
+                      fontSize: 12,
+                      color: '#059669',
+                      background: '#fff',
+                      padding: '6px 12px',
+                      borderRadius: 8,
+                      border: '1px solid #a7f3d0'
+                    }}>
+                      🕒 Đã nhận lúc: <strong>{new Date(activeRecord.dispensed_at).toLocaleString('vi-VN')}</strong>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="card-body" style={{ padding: 0, overflowX: 'auto' }}>
                 <table className="data-table">
                   <thead>

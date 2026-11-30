@@ -94,7 +94,7 @@ export function generatePrescriptionHtml(record: any): string {
   const day = String(d.getDate()).padStart(2, '0')
   const month = String(d.getMonth() + 1).padStart(2, '0')
   const year = String(d.getFullYear())
-  const prescriptionCode = `MĐT-${record.id || 'NEW'}-${(record.appointment_date || '').replace(/-/g, '') || '20261116'}`
+  const prescriptionCode = record.prescription_code || `MĐT-${record.id || 'NEW'}-${(record.appointment_date || '').replace(/-/g, '') || '20261116'}`
 
   const drugsHtml = medications.length > 0
     ? medications.map((m, idx) => `
@@ -171,11 +171,17 @@ export function generatePrescriptionHtml(record: any): string {
         <div class="address-line">Địa chỉ: Số 125 Lê Lợi, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh</div>
         <div class="address-line">Điện thoại hotline: 1900 6868 &bull; Cấp cứu 24/7</div>
       </div>
-      <div class="moh-meta">
-        <div class="form-code">Mẫu số: 01/ĐT</div>
-        <div>(Ban hành kèm TT 52/2017/TT-BYT)</div>
-        <div style="margin-top: 4px;">Mã ĐT điện tử: <strong>${prescriptionCode}</strong></div>
-        <div>Ngày khám: <strong>${record.appointment_date || new Date().toISOString().split('T')[0]}</strong></div>
+      <div class="moh-meta" style="display: flex; gap: 12px; justify-content: flex-end; align-items: center;">
+        <div style="text-align: right;">
+          <div class="form-code">Mẫu số: 01/ĐT</div>
+          <div>(Ban hành kèm TT 52/2017/TT-BYT)</div>
+          <div style="margin-top: 4px;">Mã ĐT điện tử: <strong>${prescriptionCode}</strong></div>
+          <div>Ngày khám: <strong>${record.appointment_date || new Date().toISOString().split('T')[0]}</strong></div>
+        </div>
+        <div style="text-align: center; border-left: 1px dashed #cbd5e1; padding-left: 10px;">
+          <img src="https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(prescriptionCode)}" alt="QR Đơn thuốc" style="width: 80px; height: 80px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px;" />
+          <div style="font-size: 8pt; color: #475569; margin-top: 2px;">Mã nhận thuốc</div>
+        </div>
       </div>
     </div>
     <div class="prescription-title-block">

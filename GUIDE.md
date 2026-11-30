@@ -1,4 +1,4 @@
-﻿# HUONG DAN SETUP & KHOI CHAY - MedTech AI Platform
+# HUONG DAN SETUP & KHOI CHAY - MedTech AI Platform
 
 > Tai lieu huong dan day du cach cai dat moi truong, khoi tao database va chay tung service.
 > Cap nhat lan cuoi: 2026-09-27
@@ -155,38 +155,6 @@ Ket qua mong doi:
 ```
 
 ---
-## 3.6. Cau hinh Environment (.env)
-
-Moi service doc cau hinh tu file `.env`. Du an da co san `.env.example` lam mau.
-
-**Khi cai tren may moi**, chi can copy `.env.example` thanh `.env` roi sua lai:
-
-```cmd
-REM Thu muc goc (database config chung)
-copy .env.example .env
-
-REM Backend API
-copy backend-api\.env.example backend-api\.env
-
-REM AI Vision
-copy ai-vision\.env.example ai-vision\.env
-
-REM LLM RAG
-copy llm-rag\.env.example llm-rag\.env
-```
-
-> **Luu y:** File `.env` chua mat khau va secret key, KHONG push len git.
-> File `.env.example` la mau (khong chua gia tri nhat cam), CO push len git.
-
-| File | Vi tri | Noi dung chinh |
-|------|--------|----------------|
-| `.env.example` | Goc du an | Database connection chung |
-| `backend-api/.env` | Backend | Django secret key, DB, CORS, Redis, AI URLs |
-| `ai-vision/.env` | AI Vision | Model path, confidence threshold, device (cpu/auto) |
-| `llm-rag/.env` | LLM RAG | Database, Ollama URL/model, RAG params |
-
----
-
 ## 4. Thu tu khoi chay
 
 ```
@@ -367,29 +335,15 @@ REM Neu dung PowerShell:
 REM venv\Scripts\Activate.ps1
 ```
 
-### 3.2. Cai PyTorch (CHON 1 TRONG 3)
+### 3.2. Cai PyTorch (CHON 1 TRONG 2)
 
 ```cmd
-REM Neu co GPU NVIDIA (dong RTX 20xx/30xx/40xx):
+REM Neu co GPU NVIDIA (nhanh hon):
 python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
 
 REM Neu KHONG co GPU (chay CPU):
-REM RTX 20xx-40xx:
-python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-REM RTX 50xx (Blackwell):
-REM python -m pip install --pre torch torchvision --index-url https://download.pytorch.org/whl/nightly/cu128
-REM CPU only:
-REM python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 ```
-
-> **GHI CHU - GPU dong RTX 50xx (Blackwell) nhu RTX 5060, 5070, 5080, 5090:**
-> PyTorch stable (2.6.x) CHUA ho tro GPU Blackwell (CUDA sm_120).
-> Neu ban co RTX 50xx, PHAI cai PyTorch Nightly voi CUDA 12.8:
-> ```cmd
-> python -m pip install --pre torch torchvision --index-url https://download.pytorch.org/whl/nightly/cu128
-> ```
-> Dau hieu loi: Warning "CUDA capability sm_120 is not compatible" + RuntimeError "no kernel image".
-> Kiem tra GPU hoat dong: `python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"`
 
 ### 3.3. Cai dependencies con lai
 
@@ -585,11 +539,11 @@ python -m pip install -r requirements.txt
 ### 4.2. Nhung tai lieu y khoa vao vector store
 
 ```cmd
-REM Nhung tai lieu da co san trong database (tu init_all.sql)
-python scripts/ingest_documents.py
+REM Nhung tai lieu tu thu muc data/medical_docs/
+python -m app.scripts.ingest_documents
 
-REM Hoac chi dinh thu muc tai lieu khac:
-python scripts/ingest_documents.py --docs-dir ./data/medical_docs
+REM Hoac chi dinh thu muc khac:
+python -m app.scripts.ingest_documents --docs-dir /path/to/docs
 ```
 
 > Script se doc cac file `.txt`, `.md`, `.pdf` va tao vector embeddings de phuc vu tim kiem ngu nghia (RAG).
@@ -609,15 +563,11 @@ INFO:     Embedding model loaded successfully.
 
 ### 4.4. Kiem tra
 
-Mo browser: **http://localhost:8002** -- trang landing page (hien thi cau hinh Embedding, Ollama, RAG).
-Mo browser: **http://localhost:8002/docs** -- Swagger API docs.
-
-Hoac dung CMD:
 ```cmd
 curl http://localhost:8002/health
 ```
 
-**Ket qua:** `{"status": "ok", "service": "llm-rag", "embedding_model": "...", "llm_backend": "ollama"}`
+**Ket qua:** `{"status": "ok", "service": "llm-rag", "embedding_model": "loaded", "llm_backend": "ollama"}`
 
 ### 4.5. Ket noi Ollama (tuy chon -- khuyen nghi)
 
@@ -695,8 +645,7 @@ Truy cap: **http://localhost:5173**
 | AI Vision | http://localhost:8001 | Trang landing page |
 | AI Dashboard | http://localhost:8001/dashboard | Training Dashboard |
 | AI Health | http://localhost:8001/health | `{"status": "ok"}` |
-| LLM RAG | http://localhost:8002 | Trang landing page |
-| LLM Health | http://localhost:8002/health | `{"status": "ok"}` |
+| LLM RAG | http://localhost:8002/health | `{"status": "ok"}` |
 | Frontend | http://localhost:5173 | Giao dien React |
 
 ### Test nhanh tung chuc nang
@@ -735,18 +684,16 @@ curl -X POST http://localhost:8000/api/auth/login/ -H "Content-Type: application
 
 ## 6. Tai khoan mau & du lieu test
 
-### Tai khoan (tao boi init_all.sql)
+> Chi tiết toàn bộ 36 tài khoản xem tại file: [accounts.md](accounts.md)
 
-| Email | Username | Password | Role |
-|-------|----------|----------|------|
-| admin@medtech.vn | admin | admin123 | ADMIN |
-| bs.nguyen@medtech.vn | bs_nguyen | doctor123 | DOCTOR |
-| bs.tran@medtech.vn | bs_tran | doctor123 | DOCTOR |
-| bs.le@medtech.vn | bs_le | doctor123 | DOCTOR |
-| bn.anh@gmail.com | bn_anh | patient123 | PATIENT |
-| bn.binh@gmail.com | bn_binh | patient123 | PATIENT |
-| bn.cuong@gmail.com | bn_cuong | patient123 | PATIENT |
-| bn.dung@gmail.com | bn_dung | patient123 | PATIENT |
+### 4 Tai khoan demo nhanh theo 4 vai tro (co san nut bam 1-cham o trang Login):
+
+| Vai tro | Ho va ten | Email dang nhap | Password | Ghi chu |
+|---------|-----------|-----------------|----------|---------|
+| **ADMIN** | Admin MedTech | `anhle111222333444@gmail.com` | `admin123` | Quan tri toan vien (Email thuc nhan OTP) |
+| **DOCTOR** | BS. Sarah Jenkins | `anhle081004@gmail.com` | `doctor123` | Kham tu xa, ke don EMR (Email thuc nhan OTP) |
+| **PHARMACIST** | DS. Le Thi Mai | `duocsi@medtech.vn` | `Medtech@2026` | Cong Duoc, tham dinh HMAC, phat thuoc (/pharmacy) |
+| **PATIENT** | Nguyen Van An | `1150080125@sv.hcmunre.edu.vn` | `patient123` | Dat lich GPS, Chatbot AI (Email thuc nhan OTP) |
 
 ### Phong kham mau (8 benh vien TP.HCM)
 
@@ -779,14 +726,6 @@ Du lieu mau gom 10 tai lieu y khoa co ban ve cac benh thuong gap, trieu chung va
 
 ### `ModuleNotFoundError: No module named 'torch'`
 - Chua cai PyTorch. Chay lenh o Buoc 3.2 (chon CPU hoac GPU)
-
-### `CUDA capability sm_120 is not compatible` hoac `no kernel image`
-- GPU RTX 50xx (Blackwell) khong tuong thich voi PyTorch stable
-- Fix: cai PyTorch Nightly: `python -m pip install --pre torch torchvision --index-url https://download.pytorch.org/whl/nightly/cu128`
-
-### `CUDA out of memory` khi train
-- Giam batch-size: `--batch-size 16` hoac `--batch-size 8`
-- Hoac dung CPU: `set DEVICE=cpu` truoc khi chay
 
 ### `Error: Cannot find module 'react-leaflet'`
 - Chay `npm install` lai trong thu muc `frontend-web/`
@@ -846,12 +785,7 @@ REM == BUOC 3: AI Vision (Terminal 2) ==
 cd ai-vision
 python -m venv venv
 venv\Scripts\activate
-REM RTX 20xx-40xx:
-python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-REM RTX 50xx (Blackwell):
-REM python -m pip install --pre torch torchvision --index-url https://download.pytorch.org/whl/nightly/cu128
-REM CPU only:
-REM python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements.txt
 python -m pip install scikit-learn
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
@@ -863,7 +797,7 @@ cd llm-rag
 python -m venv venv
 venv\Scripts\activate
 python -m pip install -r requirements.txt
-python scripts/ingest_documents.py
+python -m app.scripts.ingest_documents
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8002 --reload
 
 REM == BUOC 5: Frontend (Terminal 4) ==

@@ -19,10 +19,11 @@ class CustomUser(AbstractUser):
     class Role(models.TextChoices):
         PATIENT = 'PATIENT', 'Bệnh nhân'
         DOCTOR = 'DOCTOR', 'Bác sĩ'
+        PHARMACIST = 'PHARMACIST', 'Dược sĩ'
         ADMIN = 'ADMIN', 'Quản trị viên'
 
     email = models.EmailField(unique=True)
-    role = models.CharField(max_length=10, choices=Role.choices, default=Role.PATIENT)
+    role = models.CharField(max_length=15, choices=Role.choices, default=Role.PATIENT)
     phone = models.CharField(max_length=15, blank=True, default='')
     avatar = models.TextField(blank=True, default='')
     is_verified = models.BooleanField(default=False)
@@ -48,6 +49,10 @@ class CustomUser(AbstractUser):
     @property
     def is_patient(self):
         return self.role == self.Role.PATIENT
+
+    @property
+    def is_pharmacist(self):
+        return self.role == self.Role.PHARMACIST
 
     @property
     def is_admin_user(self):

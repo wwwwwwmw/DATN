@@ -2,6 +2,7 @@
 AI Vision Service - FastAPI Application
 DenseNet121 Chest X-ray Classification + Grad-CAM + Training Dashboard
 """
+import torch
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles

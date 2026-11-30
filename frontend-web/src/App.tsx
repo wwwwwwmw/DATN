@@ -17,6 +17,8 @@ const Telehealth = lazy(() => import('./pages/Telehealth'))
 const Settings = lazy(() => import('./pages/Settings'))
 const AdminClinics = lazy(() => import('./pages/AdminClinics'))
 const AdminDoctorSchedules = lazy(() => import('./pages/AdminDoctorSchedules'))
+const PharmacyPortal = lazy(() => import('./pages/PharmacyPortal'))
+const PharmacyHistory = lazy(() => import('./pages/PharmacyHistory'))
 
 function PageFallback() {
   return (
@@ -45,6 +47,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 function DashboardRedirect() {
   const { user } = useAuth()
+  if (user?.role === 'PHARMACIST') {
+    return <PharmacyPortal />
+  }
   if (user?.role === 'DOCTOR' || user?.role === 'ADMIN') {
     return <DoctorDashboard />
   }
@@ -61,6 +66,8 @@ function AppRoutes() {
 
         <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
           <Route index element={<DashboardRedirect />} />
+          <Route path="/pharmacy" element={<PharmacyPortal />} />
+          <Route path="/pharmacy/history" element={<PharmacyHistory />} />
           <Route path="/chat" element={<ChatAI />} />
           <Route path="/booking" element={<SmartBooking />} />
           <Route path="/xray" element={<XrayAnalysis />} />

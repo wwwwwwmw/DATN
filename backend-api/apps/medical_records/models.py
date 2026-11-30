@@ -2,18 +2,47 @@
 Medical Records Models — MedicalRecord, XrayAnalysisResult, ChatSession, ChatMessage.
 """
 from django.db import models
+from django.utils import timezone
 from apps.accounts.models import CustomUser, DoctorProfile
 from apps.appointments.models import Appointment
+from .hmac_utils import generate_prescription_hmac
 
 
 class MedicalRecord(models.Model):
     """Hồ sơ y tế sau mỗi lần khám."""
+
+    class PrescriptionStatus(models.TextChoices):
+        NONE = 'NONE', 'Không có đơn thuốc'
+        PENDING = 'PENDING', 'Chờ cấp phát'
+        DISPENSED = 'DISPENSED', 'Đã cấp phát'
+        CANCELLED = 'CANCELLED', 'Từ chối cấp phát'
+
     patient = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='medical_records')
     doctor = models.ForeignKey(DoctorProfile, on_delete=models.CASCADE, related_name='medical_records')
     appointment = models.OneToOneField(Appointment, on_delete=models.SET_NULL, null=True, blank=True, related_name='medical_record')
     diagnosis = models.TextField(blank=True, default='')
     symptoms = models.TextField(blank=True, default='')
     prescription = models.TextField(blank=True, default='')
+
+    # Quản lý Đơn thuốc & Cấp phát cho Dược sĩ
+    prescription_code = models.CharField(max_length=50, blank=True, default='', db_index=True)
+    prescription_status = models.CharField(
+        max_length=15,
+        choices=PrescriptionStatus.choices,
+        default=PrescriptionStatus.NONE,
+        db_index=True
+    )
+    hmac_signature = models.CharField(max_length=64, blank=True, default='')
+    dispensed_at = models.DateTimeField(null=True, blank=True)
+    dispensed_by = models.ForeignKey(
+        CustomUser,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='dispensed_records'
+    )
+    pharmacist_notes = models.TextField(blank=True, default='')
+
     notes = models.TextField(blank=True, default='')
     follow_up_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -24,6 +53,47 @@ class MedicalRecord(models.Model):
 
     def __str__(self):
         return f"Hồ sơ #{self.id}: {self.patient} - {self.diagnosis[:50]}"
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+        super().save(*args, **kwargs)
+
+        # Tự động đồng bộ mã đơn thuốc, trạng thái và chữ ký HMAC khi có đơn thuốc
+        has_prescription = bool(self.prescription and self.prescription.strip())
+        needs_update = False
+
+        if has_prescription:
+            if not self.prescription_code:
+                date_prefix = self.created_at.strftime('%Y%m%d') if self.created_at else timezone.now().strftime('%Y%m%d')
+                self.prescription_code = f"MĐT-{self.id}-{date_prefix}"
+                needs_update = True
+
+            if self.prescription_status == self.PrescriptionStatus.NONE:
+                self.prescription_status = self.PrescriptionStatus.PENDING
+                needs_update = True
+
+            # Tính toán / cập nhật chữ ký HMAC-SHA256
+            doc_id = self.doctor.user_id if self.doctor and self.doctor.user_id else 0
+            computed_hmac = generate_prescription_hmac(
+                self.prescription_code,
+                self.patient_id,
+                doc_id,
+                self.prescription
+            )
+            if self.hmac_signature != computed_hmac:
+                self.hmac_signature = computed_hmac
+                needs_update = True
+        else:
+            if self.prescription_status != self.PrescriptionStatus.NONE:
+                self.prescription_status = self.PrescriptionStatus.NONE
+                needs_update = True
+
+        if needs_update:
+            MedicalRecord.objects.filter(pk=self.pk).update(
+                prescription_code=self.prescription_code,
+                prescription_status=self.prescription_status,
+                hmac_signature=self.hmac_signature
+            )
 
 
 class XrayAnalysisResult(models.Model):
