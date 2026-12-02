@@ -266,10 +266,24 @@ class DoctorDashboardView(APIView):
 
     def get(self, request):
         from apps.medical_records.models import XrayAnalysisResult, MedicalRecord
-        from datetime import date
+        from datetime import date, datetime
 
         today = date.today()
+        now_time = datetime.now().time()
         user = request.user
+
+        # Quyền duyệt AI chẩn đoán hình ảnh: chỉ Bác sĩ Chẩn đoán hình ảnh hoặc Admin mới có quyền
+        is_radiologist = False
+        doctor_spec = ''
+        if user.role == 'ADMIN':
+            is_radiologist = True
+        elif user.role == 'DOCTOR':
+            doc_prof = getattr(user, 'doctor_profile', None)
+            if doc_prof and doc_prof.specialization:
+                doctor_spec = doc_prof.specialization
+                spec_lower = doc_prof.specialization.lower()
+                if any(k in spec_lower for k in ['chẩn đoán hình ảnh', 'cdha', 'radiology', 'imaging', 'x-quang', 'xquang']):
+                    is_radiologist = True
 
         # 1. Appointments Queryset scoped by role
         qs = Appointment.objects.select_related(
@@ -282,20 +296,12 @@ class DoctorDashboardView(APIView):
             qs = qs.filter(doctor__user=user)
         # ADMIN: qs remains all appointments
 
-        # Appointments for today (or all ordered by date/time)
-        today_appointments = qs.filter(time_slot__date=today).order_by('time_slot__start_time')
-        if not today_appointments.exists():
-            today_appointments = qs.order_by('-time_slot__date', 'time_slot__start_time')
+        # Appointments for today and history (up to 100)
+        appointments_list = qs.order_by('time_slot__date', 'time_slot__start_time')[:100]
 
         all_appointments_count = qs.count()
         waiting_count = qs.filter(status=Appointment.Status.PENDING).count()
-        urgent_count = qs.filter(
-            models.Q(reason__icontains='cấp') |
-            models.Q(reason__icontains='đau thắt ngực') |
-            models.Q(reason__icontains='urgent') |
-            models.Q(reason__icontains='emergency') |
-            models.Q(notes__icontains='khẩn cấp')
-        ).count()
+        urgent_count = 0
 
         # 2. AI Review pending count scoped by role
         ai_pending_qs = XrayAnalysisResult.objects.filter(
@@ -315,7 +321,7 @@ class DoctorDashboardView(APIView):
 
         # 3. Build Schedule items from real DB records
         schedule_data = []
-        for app in today_appointments[:12]:
+        for app in appointments_list:
             p = app.patient
             profile = getattr(p, 'patient_profile', None)
             age = None
@@ -323,28 +329,33 @@ class DoctorDashboardView(APIView):
                 age = today.year - profile.date_of_birth.year
             gender_display = profile.get_gender_display() if profile else ''
 
-            is_emergency = any(
-                kw in (app.reason or '').lower() or kw in (app.notes or '').lower()
-                for kw in ['cấp', 'urgent', 'đau thắt ngực', 'khẩn cấp']
-            )
             is_video = 'telehealth' in (app.reason or '').lower() or 'video' in (app.reason or '').lower()
 
+            slot_date = app.time_slot.date
+            slot_time = app.time_slot.start_time
+            is_today = (slot_date == today)
+
+            # Kiểm tra xem ca khám đã qua cả khung giờ và ngày chưa
+            is_past = False
+            if app.status in [Appointment.Status.COMPLETED, Appointment.Status.CANCELLED]:
+                is_past = True
+            elif slot_date < today:
+                is_past = True
+            elif slot_date == today and slot_time < now_time:
+                is_past = True
+
             status_key = 'confirmed'
-            if app.status == Appointment.Status.COMPLETED:
+            if is_past:
                 status_key = 'completed'
             elif app.status == Appointment.Status.PENDING:
                 status_key = 'waiting'
-            elif is_emergency:
-                status_key = 'emergency'
             elif is_video:
                 status_key = 'in_progress'
 
-            start_t = app.time_slot.start_time.strftime('%H:%M')
-            hour = app.time_slot.start_time.hour
+            start_t = slot_time.strftime('%H:%M')
+            hour = slot_time.hour
             period = 'Sáng' if hour < 12 else ('Buổi trưa' if hour == 12 else 'Chiều')
-            if is_emergency:
-                period = 'CẤP CỨU'
-            elif is_video:
+            if is_video:
                 period = 'Trực tuyến'
 
             # Fetch real MedicalRecord linked to this appointment or latest for this patient+doctor
@@ -367,7 +378,7 @@ class DoctorDashboardView(APIView):
                 'id': app.id,
                 'patient_id': p.id,
                 'time': start_t,
-                'date': str(app.time_slot.date),
+                'date': str(slot_date),
                 'period': period,
                 'name': p.get_full_name() or p.username,
                 'age': age,
@@ -378,12 +389,28 @@ class DoctorDashboardView(APIView):
                 'type': app.reason or 'Khám bệnh chuyên khoa',
                 'notes': app.notes or '',
                 'status': status_key,
+                'is_past': is_past,
+                'is_emergency': False,
+                'is_emergency_today': False,
                 'isVideo': is_video,
                 'doctor': f'BS. {app.doctor.user.get_full_name()}',
                 'doctor_specialization': app.doctor.specialization,
                 'clinic_name': app.clinic.name if app.clinic else '',
                 'medical_record': mr_data,
             })
+
+        # Sắp xếp lịch làm việc:
+        # 1. Ca khẩn cấp trong ngày -> trên cùng
+        # 2. Ca chờ khám / sắp tới -> ở giữa theo thứ tự giờ
+        # 3. Ca đã qua cả khung giờ và ngày -> đẩy xuống cuối cùng
+        def schedule_sort_key(item):
+            if item.get('is_emergency_today'):
+                return (0, item.get('time', ''))
+            if not item.get('is_past'):
+                return (1, item.get('time', ''))
+            return (2, item.get('time', ''))
+
+        schedule_data.sort(key=schedule_sort_key)
 
         # 4. New Booking Requests (status=PENDING)
         pending_qs = qs.filter(status=Appointment.Status.PENDING).order_by('-created_at')[:8]
@@ -449,6 +476,8 @@ class DoctorDashboardView(APIView):
             'data': {
                 'scope_role': user.role,
                 'scope_user': user.get_full_name() or user.username,
+                'can_review_ai': is_radiologist,
+                'doctor_specialization': doctor_spec,
                 'stats': {
                     'total_appointments': all_appointments_count,
                     'waiting': waiting_count,
